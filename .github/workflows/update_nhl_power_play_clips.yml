@@ -1,0 +1,501 @@
+name: Update NHL Power Play Clips
+
+on:
+  schedule:
+    # 2:00 AM Toronto time, every day
+    - cron: "0 2 * * *"
+      timezone: "America/Toronto"
+
+  workflow_dispatch:
+    inputs:
+      game_date:
+        description: "Optional game date to collect (YYYY-MM-DD). Leave blank for yesterday in Toronto."
+        required: false
+        type: string
+        default: ""
+      expected_video_count:
+        description: "Optional expected number of unique videos for that date (e.g. 19)."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nhl-pp-goal-clips
+  cancel-in-progress: false
+
+jobs:
+  update-clips:
+    name: NHL Power Play Clip Update
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    env:
+      TZ: America/Toronto
+      R_LIBS_USER: ${{ github.workspace }}/.r-library
+
+    steps:
+
+      # ==========================================
+      # 1. CHECKOUT
+      # ==========================================
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          # Only the latest commit is needed for the daily update.
+          # The current videos/ folder is still checked out in full.
+          fetch-depth: 1
+          persist-credentials: true
+
+      # ==========================================
+      # 2. LOG SCHEDULE AND RUN INFORMATION
+      # ==========================================
+
+      - name: Log execution information
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+          GAME_DATE: ${{ inputs.game_date }}
+          EXPECTED_VIDEO_COUNT: ${{ inputs.expected_video_count }}
+        run: |
+          set -euo pipefail
+
+          echo "========================================"
+          echo "NHL POWER PLAY CLIPS"
+          echo "========================================"
+
+          echo "Workflow: $GITHUB_WORKFLOW"
+          echo "Run ID: $GITHUB_RUN_ID"
+          echo "Run Number: $GITHUB_RUN_NUMBER"
+          echo "Event: $EVENT_NAME"
+          echo "Schedule: ${EVENT_SCHEDULE:-manual}"
+          echo "Branch: $GITHUB_REF_NAME"
+          echo "Commit: $GITHUB_SHA"
+          echo "Requested game date: ${GAME_DATE:-yesterday (Toronto)}"
+          echo "Expected videos: ${EXPECTED_VIDEO_COUNT:-not specified}"
+
+          echo "UTC time:"
+          date -u '+%Y-%m-%d %H:%M:%S %Z'
+
+          echo "Toronto time:"
+          TZ=America/Toronto date '+%Y-%m-%d %H:%M:%S %Z'
+
+          echo "========================================"
+
+      # ==========================================
+      # 3. VERIFY REPOSITORY STRUCTURE
+      # ==========================================
+
+      - name: Verify required files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Checking repository structure..."
+
+          test -f get_ppGoals_URL.R
+          test -f video_processing.R
+
+          mkdir -p videos
+          mkdir -p logs
+
+          echo "Required scripts found."
+
+          echo "Repository root:"
+          ls -lah
+
+          echo "Video directory (first 30 entries):"
+          ls -lah videos > /tmp/video-list.txt
+          sed -n '1,30p' /tmp/video-list.txt
+
+      # ==========================================
+      # 4. SET UP R
+      # ==========================================
+
+      - name: Set up R
+        uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      # ==========================================
+      # 5. INSTALL SYSTEM DEPENDENCIES
+      # ==========================================
+
+      - name: Install system dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          sudo apt-get update
+
+          sudo apt-get install -y \
+            libcurl4-openssl-dev \
+            libssl-dev \
+            libxml2-dev \
+            ffmpeg \
+            yt-dlp
+
+          echo "Checking installed tools..."
+
+          Rscript --version
+
+          ffmpeg -version > /tmp/ffmpeg-version.txt
+          sed -n '1p' /tmp/ffmpeg-version.txt
+
+          ffprobe -version > /tmp/ffprobe-version.txt
+          sed -n '1p' /tmp/ffprobe-version.txt
+
+          yt-dlp --version
+
+      # ==========================================
+      # 6. INSTALL R PACKAGES
+      # ==========================================
+
+      - name: Install R packages
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$R_LIBS_USER"
+
+          Rscript -e '
+            packages <- c(
+              "curl",
+              "httr2",
+              "jsonlite"
+            )
+
+            missing <- packages[
+              !vapply(
+                packages,
+                requireNamespace,
+                logical(1),
+                quietly = TRUE
+              )
+            ]
+
+            if (length(missing) > 0) {
+              install.packages(
+                missing,
+                repos = "https://cloud.r-project.org"
+              )
+            }
+
+            for (pkg in packages) {
+              stopifnot(
+                requireNamespace(pkg, quietly = TRUE)
+              )
+              cat("Verified:", pkg, "\n")
+            }
+          '
+
+      # ==========================================
+      # 7. INITIAL FILE INVENTORY
+      # ==========================================
+
+      - name: Record initial database state
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Recording initial repository state..."
+
+          if [ -f pp_goal_clips.csv ]; then
+            echo "CSV exists."
+            wc -l pp_goal_clips.csv
+            sha256sum pp_goal_clips.csv
+          else
+            echo "No existing CSV."
+          fi
+
+          echo "Existing MP4 files:"
+          find videos -type f -iname '*.mp4' | wc -l
+
+          echo "Current Git status:"
+          git status --short
+
+      # ==========================================
+      # 8. COLLECT NHL POWER-PLAY GOALS
+      # ==========================================
+
+      - name: Collect NHL power-play goals
+        shell: bash
+        env:
+          GAME_DATE: ${{ inputs.game_date }}
+        run: |
+          set -euo pipefail
+
+          echo "Starting NHL data collection..."
+
+          success=0
+
+          for attempt in 1 2 3; do
+
+            echo "Collection attempt: $attempt"
+
+            if [ -n "$GAME_DATE" ]; then
+              echo "Collecting requested date: $GAME_DATE"
+
+              if timeout 1200 \
+                Rscript get_ppGoals_URL.R "$GAME_DATE"; then
+                success=1
+                break
+              fi
+            else
+              echo "Collecting yesterday in Toronto time."
+
+              if timeout 1200 \
+                Rscript get_ppGoals_URL.R; then
+                success=1
+                break
+              fi
+            fi
+
+            echo "Attempt $attempt failed."
+
+            if [ "$attempt" -lt 3 ]; then
+              sleep 60
+            fi
+
+          done
+
+          if [ "$success" -ne 1 ]; then
+            echo "::error::All NHL collection attempts failed."
+            exit 1
+          fi
+
+          echo "NHL collection completed."
+
+      # ==========================================
+      # 9. VALIDATE CSV DATABASE
+      # ==========================================
+
+      - name: Validate CSV database
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          import csv
+          import os
+          import hashlib
+
+          path = "pp_goal_clips.csv"
+
+          if not os.path.exists(path):
+              raise SystemExit("ERROR: CSV missing")
+
+          if os.path.getsize(path) == 0:
+              raise SystemExit("ERROR: CSV empty")
+
+          with open(
+              path,
+              newline="",
+              encoding="utf-8-sig"
+          ) as f:
+              reader = csv.DictReader(f)
+              headers = reader.fieldnames
+              rows = list(reader)
+
+          if not headers:
+              raise SystemExit("ERROR: Missing headers")
+
+          if len(headers) != len(set(headers)):
+              raise SystemExit("ERROR: Duplicate headers")
+
+          if not rows:
+              raise SystemExit("ERROR: No database records")
+
+          if any(None in row for row in rows):
+              raise SystemExit("ERROR: Malformed CSV rows")
+
+          blank_rows = sum(
+              all(not str(v or "").strip()
+                  for v in row.values())
+              for row in rows
+          )
+
+          if blank_rows:
+              raise SystemExit(
+                  f"ERROR: {blank_rows} blank rows"
+              )
+
+          with open(path, "rb") as f:
+              checksum = hashlib.sha256(
+                  f.read()
+              ).hexdigest()
+
+          print("CSV validation passed.")
+          print("Records:", len(rows))
+          print("Columns:", len(headers))
+          print("Headers:", ", ".join(headers))
+          print("SHA256:", checksum)
+          PY
+
+      # ==========================================
+      # 10. PROCESS VIDEO CLIPS
+      # ==========================================
+
+      - name: Download missing videos and validate new clips
+        shell: bash
+        env:
+          GAME_DATE: ${{ inputs.game_date }}
+          EXPECTED_VIDEO_COUNT: ${{ inputs.expected_video_count }}
+        run: |
+          set -euo pipefail
+
+          echo "Starting video processing..."
+
+          VIDEO_CHECK_DATE="$GAME_DATE" \
+          EXPECTED_VIDEO_COUNT="$EXPECTED_VIDEO_COUNT" \
+          timeout 2700 Rscript video_processing.R
+
+          echo "Video processing completed."
+
+      # ==========================================
+      # 11. REPORT NEW VIDEO DOWNLOADS
+      # ==========================================
+
+      - name: Report newly downloaded videos
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Newly downloaded videos:"
+
+          if [ -s logs/new_video_files.txt ]; then
+            wc -l logs/new_video_files.txt
+            cat logs/new_video_files.txt
+          else
+            echo "No new videos were needed. Existing archive was retained."
+          fi
+
+      # ==========================================
+      # 12. FINAL REPOSITORY INSPECTION
+      # ==========================================
+
+      - name: Final data inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Final CSV:"
+          ls -lh pp_goal_clips.csv
+
+          echo "CSV row count:"
+          wc -l pp_goal_clips.csv
+
+          echo "Final MP4 count:"
+          find videos -type f -iname '*.mp4' | wc -l
+
+          echo "Video storage:"
+          du -sh videos
+
+          echo "Changed files:"
+          git status --short
+
+          echo "Change summary:"
+          git diff --stat
+
+      # ==========================================
+      # 13. SAVE UPDATED DATA
+      # ==========================================
+
+      - name: Commit CSV and MP4 files
+        id: commit
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "Automated NHL PP clips update"
+          file_pattern: "pp_goal_clips.csv videos/**"
+
+      # ==========================================
+      # 14. VERIFY COMMIT
+      # ==========================================
+
+      - name: Verify saved changes
+        shell: bash
+        env:
+          CHANGES_DETECTED: ${{ steps.commit.outputs.changes_detected }}
+          COMMIT_HASH: ${{ steps.commit.outputs.commit_hash }}
+        run: |
+          set -euo pipefail
+
+          echo "Changes detected: $CHANGES_DETECTED"
+
+          if [ "$CHANGES_DETECTED" = "true" ]; then
+            echo "New commit: $COMMIT_HASH"
+          else
+            echo "No new data changes to commit."
+          fi
+
+          git status --short
+
+      # ==========================================
+      # 15. SAVE DIAGNOSTIC LOGS
+      # ==========================================
+
+      - name: Upload diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nhl-pp-sweep-${{ github.run_id }}
+          path: |
+            logs/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # ==========================================
+      # 16. GITHUB ACTIONS SUMMARY
+      # ==========================================
+
+      - name: Publish sweep summary
+        if: always()
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+          JOB_STATUS: ${{ job.status }}
+          GAME_DATE: ${{ inputs.game_date }}
+          EXPECTED_VIDEO_COUNT: ${{ inputs.expected_video_count }}
+        run: |
+          {
+            echo "# NHL Power Play Clips"
+            echo ""
+            echo "## Automated Data Update"
+            echo ""
+            echo "| Item | Result |"
+            echo "|---|---|"
+            echo "| Run | $GITHUB_RUN_NUMBER |"
+            echo "| Event | $EVENT_NAME |"
+            echo "| Cron | ${EVENT_SCHEDULE:-manual} |"
+            echo "| Status | $JOB_STATUS |"
+            echo "| Branch | $GITHUB_REF_NAME |"
+            echo "| Requested game date | ${GAME_DATE:-yesterday (Toronto)} |"
+            echo "| Expected videos | ${EXPECTED_VIDEO_COUNT:-not specified} |"
+            echo "| UTC | $(date -u) |"
+            echo "| Toronto | $(TZ=America/Toronto date) |"
+
+            if [ -f pp_goal_clips.csv ]; then
+              echo "| CSV | Present |"
+              echo "| CSV lines | $(wc -l < pp_goal_clips.csv) |"
+            else
+              echo "| CSV | Missing |"
+            fi
+
+            if [ -d videos ]; then
+              count=$(find videos -type f -iname '*.mp4' | wc -l)
+              echo "| MP4 files | $count |"
+            fi
+
+            echo ""
+            echo "### Repository changes"
+            echo ""
+            echo '```'
+            git status --short
+            echo '```'
+
+          } >> "$GITHUB_STEP_SUMMARY"
