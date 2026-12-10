@@ -1,15 +1,27 @@
-
 #!/usr/bin/env Rscript
 
 # ============================================================
-# NHL HOCKEY VIDEO PROCESSING
+# NHL POWER-PLAY VIDEO PROCESSING
 #
-# Reads player_url from pp_goal_clips.csv
-# Downloads each unique Brightcove video
-# Trims each video to the final 100 seconds
-# Converts to MP4
-# Saves videos as videos/VIDEO_ID.mp4
+# Reads pp_goal_clips.csv and downloads any clips that are
+# missing from videos/.
 #
+# Existing MP4 files are kept and skipped. The script does not
+# re-encode or re-inspect the historical video archive.
+#
+# New videos:
+#   - downloaded with yt-dlp
+#   - trimmed to the final 100 seconds
+#   - encoded as MP4 (H.264 video / AAC audio)
+#   - checked with ffprobe
+#   - limited to 100 MB
+#
+# Optional environment variables:
+#   VIDEO_CHECK_DATE       e.g. 2026-12-08
+#   EXPECTED_VIDEO_COUNT  e.g. 19
+#
+# These two variables are used by the manual GitHub workflow
+# to verify a particular date's expected number of clips.
 # ============================================================
 
 
@@ -17,104 +29,218 @@
 # SETTINGS
 # ------------------------------------------------------------
 
-CSV_FILE <- "pp_goal_clips.csv"
+CSV_FILE       <- "pp_goal_clips.csv"
+OUTPUT_FOLDER  <- "videos"
+LOG_FOLDER     <- "logs"
 
-OUTPUT_FOLDER <- "videos"
+MAX_DURATION   <- 100
+MAXIMUM_SIZE   <- 100 * 1000 * 1000  # 100 MB (decimal)
 
-MAX_DURATION <- 100
+YTDLP  <- Sys.which("yt-dlp")
+FFMPEG <- Sys.which("ffmpeg")
+FFPROBE <- Sys.which("ffprobe")
 
-MAXIMUM_SIZE <- 100 * 1000 * 1000
-
-YT_DLP <- "yt-dlp"
-
-FFMPEG <- "ffmpeg"
-
-FFPROBE <- "ffprobe"
-
-dir.create(
-  OUTPUT_FOLDER,
-  showWarnings = FALSE,
-  recursive = TRUE
+CHECK_DATE <- Sys.getenv("VIDEO_CHECK_DATE", unset = "")
+EXPECTED_VIDEO_COUNT <- Sys.getenv(
+  "EXPECTED_VIDEO_COUNT",
+  unset = ""
 )
 
+NEW_VIDEO_LOG <- file.path(LOG_FOLDER, "new_video_files.txt")
+
 
 # ------------------------------------------------------------
-# CHECK REQUIRED PROGRAMS
+# START-UP CHECKS
 # ------------------------------------------------------------
 
-check_program <- function(program) {
+dir.create(OUTPUT_FOLDER, showWarnings = FALSE, recursive = TRUE)
+dir.create(LOG_FOLDER, showWarnings = FALSE, recursive = TRUE)
 
-  result <- Sys.which(program)
-
-  if (!nzchar(result)) {
-    stop("Required program not found: ", program)
-  }
-
-  message("Found program: ", program)
-
+if (!file.exists(CSV_FILE)) {
+  stop("CSV file not found: ", CSV_FILE)
 }
 
+if (!nzchar(YTDLP)) {
+  stop("yt-dlp was not found. Install yt-dlp and try again.")
+}
 
-check_program(YT_DLP)
-check_program(FFMPEG)
-check_program(FFPROBE)
+if (!nzchar(FFMPEG)) {
+  stop("ffmpeg was not found. Install ffmpeg and try again.")
+}
+
+if (!nzchar(FFPROBE)) {
+  stop("ffprobe was not found. Install ffmpeg and try again.")
+}
+
+writeLines(character(), NEW_VIDEO_LOG)
+
+message("==============================================")
+message("NHL POWER-PLAY VIDEO PROCESSING")
+message("==============================================")
+message("CSV: ", CSV_FILE)
+message("Video folder: ", OUTPUT_FOLDER)
+message("Maximum duration: ", MAX_DURATION, " seconds")
+message("Maximum file size: ", MAXIMUM_SIZE / 1000000, " MB")
 
 
 # ------------------------------------------------------------
-# EXTRACT BRIGHTCOVE VIDEO ID
+# HELPER: EXTRACT BRIGHTCOVE VIDEO ID
 # ------------------------------------------------------------
 
 get_video_id <- function(url) {
 
+  if (is.na(url) || !nzchar(trimws(url))) {
+    return(NA_character_)
+  }
+
   match <- regmatches(
     url,
-    regexpr("[?&]videoId=[^&]+", url)
+    regexpr(
+      "(?<=videoId=)[^&]+",
+      url,
+      perl = TRUE
+    )
   )
 
   if (length(match) == 0 || !nzchar(match)) {
     return(NA_character_)
   }
 
-  sub("^[?&]videoId=", "", match)
-
+  match
 }
 
 
 # ------------------------------------------------------------
-# GET VIDEO DURATION
+# HELPER: RUN A COMMAND AND REPORT ERRORS
+# ------------------------------------------------------------
+
+run_command <- function(command, args, description) {
+
+  output <- tryCatch(
+    system2(
+      command,
+      args = args,
+      stdout = TRUE,
+      stderr = TRUE
+    ),
+    error = function(e) {
+      stop(
+        description,
+        " failed to start: ",
+        conditionMessage(e)
+      )
+    }
+  )
+
+  status <- attr(output, "status")
+
+  if (is.null(status)) {
+    status <- 0L
+  }
+
+  if (status != 0L) {
+    details <- paste(tail(output, 20), collapse = "\n")
+
+    stop(
+      description,
+      " failed (exit status ",
+      status,
+      ").\n",
+      details
+    )
+  }
+
+  invisible(output)
+}
+
+
+# ------------------------------------------------------------
+# HELPER: GET VIDEO DURATION
 # ------------------------------------------------------------
 
 get_duration <- function(file) {
 
-  result <- system2(
+  output <- run_command(
     FFPROBE,
-    args = c(
+    c(
       "-v", "error",
       "-show_entries", "format=duration",
       "-of", "default=noprint_wrappers=1:nokey=1",
-      shQuote(file, type = "sh")
+      file
     ),
-    stdout = TRUE,
-    stderr = TRUE
+    "ffprobe duration check"
   )
-
-  status <- attr(result, "status")
-
-  if (!is.null(status) && status != 0) {
-    stop("FFprobe could not read video duration")
-  }
 
   duration <- suppressWarnings(
-    as.numeric(result[1])
+    as.numeric(trimws(output[1]))
   )
 
-  duration
+  if (length(duration) != 1 || is.na(duration) ||
+      !is.finite(duration) || duration <= 0) {
+    stop("Could not determine video duration: ", file)
+  }
 
+  duration
 }
 
 
 # ------------------------------------------------------------
-# PROCESS ONE VIDEO
+# HELPER: VALIDATE A NEW MP4
+# ------------------------------------------------------------
+
+validate_video <- function(file) {
+
+  if (!file.exists(file)) {
+    stop("Output file was not created: ", file)
+  }
+
+  size <- file.info(file)$size
+
+  if (is.na(size) || size <= 0) {
+    stop("Output file is empty: ", file)
+  }
+
+  if (size > MAXIMUM_SIZE) {
+    stop(
+      "Output exceeds the 100 MB limit: ",
+      round(size / 1000000, 2),
+      " MB"
+    )
+  }
+
+  duration <- get_duration(file)
+
+  if (duration > MAX_DURATION + 2) {
+    stop(
+      "Output is longer than ",
+      MAX_DURATION,
+      " seconds: ",
+      round(duration, 2)
+    )
+  }
+
+  streams <- run_command(
+    FFPROBE,
+    c(
+      "-v", "error",
+      "-select_streams", "v:0",
+      "-show_entries", "stream=codec_type",
+      "-of", "default=noprint_wrappers=1:nokey=1",
+      file
+    ),
+    "ffprobe video-stream check"
+  )
+
+  if (!any(trimws(streams) == "video")) {
+    stop("No video stream found in output: ", file)
+  }
+
+  invisible(TRUE)
+}
+
+
+# ------------------------------------------------------------
+# DOWNLOAD AND PROCESS ONE VIDEO
 # ------------------------------------------------------------
 
 process_video <- function(url, video_id) {
@@ -124,355 +250,374 @@ process_video <- function(url, video_id) {
     paste0(video_id, ".mp4")
   )
 
-
-  # ----------------------------------------------------------
-  # SKIP EXISTING VIDEOS
-  # ----------------------------------------------------------
-
+  # Keep the existing archive intact. A non-empty existing file
+  # is considered already downloaded and is not reprocessed.
   if (file.exists(output_file)) {
 
-    message("Already downloaded: ", video_id)
+    existing_size <- file.info(output_file)$size
 
-    return(invisible(output_file))
+    if (!is.na(existing_size) && existing_size > 0) {
+      message(
+        "Already in archive; skipping: ",
+        basename(output_file)
+      )
 
+      return(list(
+        status = "existing",
+        file = output_file
+      ))
+    }
+
+    message(
+      "Found an empty file; attempting to replace it: ",
+      output_file
+    )
+
+    unlink(output_file)
   }
 
+  message("----------------------------------------------")
+  message("Downloading video ID: ", video_id)
 
-  message("----------------------------------------")
-
-  message("Processing video: ", video_id)
-
-  message("URL: ", url)
-
-
-  # ----------------------------------------------------------
-  # TEMPORARY DOWNLOAD FOLDER
-  # ----------------------------------------------------------
-
-  temp_folder <- tempfile("hockey_video_")
-
+  temp_folder <- tempfile("nhl_pp_video_")
   dir.create(temp_folder)
 
   on.exit(
-    unlink(temp_folder, recursive = TRUE),
+    unlink(temp_folder, recursive = TRUE, force = TRUE),
     add = TRUE
   )
-
 
   download_template <- file.path(
     temp_folder,
     "source.%(ext)s"
   )
 
-
-  # ----------------------------------------------------------
-  # DOWNLOAD VIDEO
-  # ----------------------------------------------------------
-
-  message("Downloading video...")
-
-
-  download_result <- system2(
-    YT_DLP,
-
-    args = c(
-      "--quiet",
+  run_command(
+    YTDLP,
+    c(
       "--no-warnings",
-      "--no-playlist",
+      "--no-progress",
       "--retries", "5",
       "--fragment-retries", "5",
-      "--force-overwrites",
       "--merge-output-format", "mp4",
-      "--remux-video", "mp4",
-
-      "-o",
-      shQuote(download_template, type = "sh"),
-
-      shQuote(url, type = "sh")
+      "-o", download_template,
+      url
     ),
-
-    stdout = TRUE,
-    stderr = TRUE
+    paste0("yt-dlp download for ", video_id)
   )
 
-
-  download_status <- attr(download_result, "status")
-
-  if (!is.null(download_status) && download_status != 0) {
-
-    message(paste(download_result, collapse = "\n"))
-
-    stop("yt-dlp download command failed")
-
-  }
-
-
-  # ----------------------------------------------------------
-  # FIND DOWNLOADED FILE
-  # ----------------------------------------------------------
-
-  source_files <- list.files(
+  downloaded_files <- list.files(
     temp_folder,
-    pattern = "^source\\.",
-    full.names = TRUE
+    pattern = "\\.(mp4|mkv|webm|mov)$",
+    full.names = TRUE,
+    ignore.case = TRUE
   )
 
-  if (length(source_files) == 0) {
-    stop("Download failed for video: ", video_id)
+  if (length(downloaded_files) == 0) {
+    stop("yt-dlp completed but no video file was found.")
   }
 
-  source_file <- source_files[1]
+  source_file <- downloaded_files[1]
 
+  source_duration <- get_duration(source_file)
 
-  # ----------------------------------------------------------
-  # CHECK VIDEO DURATION
-  # ----------------------------------------------------------
-
-  duration <- get_duration(source_file)
-
-  if (is.na(duration) || duration <= 0) {
-    stop("Could not determine video duration: ", video_id)
-  }
+  start_time <- max(0, source_duration - MAX_DURATION)
 
   message(
-    "Original duration: ",
-    round(duration, 1),
+    "Source duration: ",
+    round(source_duration, 2),
     " seconds"
   )
 
-
-  # ----------------------------------------------------------
-  # TRIM TO FINAL 100 SECONDS
-  # ----------------------------------------------------------
-
-  start_time <- max(
-    0,
-    duration - MAX_DURATION
-  )
-
-  message("Trimming video...")
-
-
-  trim_result <- system2(
-    FFMPEG,
-
-    args = c(
-      "-y",
-
-      "-ss",
-      as.character(start_time),
-
-      "-i",
-      shQuote(source_file, type = "sh"),
-
-      "-t",
-      as.character(min(duration, MAX_DURATION)),
-
-      "-c:v", "libx264",
-
-      "-preset", "fast",
-
-      "-crf", "23",
-
-      "-c:a", "aac",
-
-      "-movflags", "+faststart",
-
-      shQuote(output_file, type = "sh")
-    ),
-
-    stdout = TRUE,
-    stderr = TRUE
-  )
-
-
-  trim_status <- attr(trim_result, "status")
-
-  if (!is.null(trim_status) && trim_status != 0) {
-
-    message(paste(trim_result, collapse = "\n"))
-
-    stop("FFmpeg failed to process video: ", video_id)
-
-  }
-
-
-  # ----------------------------------------------------------
-  # CHECK OUTPUT FILE
-  # ----------------------------------------------------------
-
-  if (!file.exists(output_file)) {
-    stop("FFmpeg did not create video: ", video_id)
-  }
-
-  file_size <- file.info(output_file)$size
-
-  if (is.na(file_size) || file_size <= 0) {
-
-    unlink(output_file)
-
-    stop("Output video is empty: ", video_id)
-
-  }
-
-
   message(
-    "Processed size: ",
-    round(file_size / 1000000, 2),
-    " MB"
+    "Keeping final ",
+    min(source_duration, MAX_DURATION),
+    " seconds"
   )
 
+  # Encode to a temporary output first. Only move it into the
+  # archive after all checks pass.
+  temp_output <- file.path(
+    temp_folder,
+    paste0(video_id, "_processed.mp4")
+  )
 
-  # ----------------------------------------------------------
-  # CHECK GITHUB FILE SIZE LIMIT
-  # ----------------------------------------------------------
+  run_command(
+    FFMPEG,
+    c(
+      "-y",
+      "-ss", format(start_time, scientific = FALSE, trim = TRUE),
+      "-i", source_file,
+      "-t", as.character(MAX_DURATION),
+      "-map", "0:v:0",
+      "-map", "0:a?",
+      "-c:v", "libx264",
+      "-preset", "fast",
+      "-crf", "23",
+      "-c:a", "aac",
+      "-movflags", "+faststart",
+      temp_output
+    ),
+    paste0("ffmpeg processing for ", video_id)
+  )
 
-  if (file_size > MAXIMUM_SIZE) {
+  validate_video(temp_output)
 
-    unlink(output_file)
-
-    stop(
-      "Video exceeds GitHub's 100 MB file limit: ",
-      video_id
+  if (!file.rename(temp_output, output_file)) {
+    copied <- file.copy(
+      temp_output,
+      output_file,
+      overwrite = TRUE
     )
 
+    if (!copied) {
+      stop("Could not move processed video into archive.")
+    }
   }
 
+  validate_video(output_file)
 
-  message("SUCCESS: ", output_file)
+  message(
+    "Saved: ",
+    output_file,
+    " (",
+    round(file.info(output_file)$size / 1000000, 2),
+    " MB)"
+  )
 
-  invisible(output_file)
-
+  list(
+    status = "downloaded",
+    file = output_file
+  )
 }
 
 
-# ============================================================
-# MAIN PROGRAM
-# ============================================================
-
-
 # ------------------------------------------------------------
-# READ CSV
+# READ AND PREPARE CSV
 # ------------------------------------------------------------
-
-message("Reading CSV: ", CSV_FILE)
-
-if (!file.exists(CSV_FILE)) {
-  stop("CSV file not found: ", CSV_FILE)
-}
 
 clips <- read.csv(
   CSV_FILE,
-  stringsAsFactors = FALSE
+  colClasses = "character",
+  stringsAsFactors = FALSE,
+  na.strings = c("", "NA")
 )
 
+required_columns <- c("game_date", "player_url")
 
-if (!"player_url" %in% names(clips)) {
-  stop("CSV does not contain a player_url column")
+missing_columns <- setdiff(
+  required_columns,
+  names(clips)
+)
+
+if (length(missing_columns) > 0) {
+  stop(
+    "CSV is missing required column(s): ",
+    paste(missing_columns, collapse = ", ")
+  )
 }
 
+clips$player_url <- trimws(clips$player_url)
 
-# ------------------------------------------------------------
-# GET UNIQUE VIDEO URLS
-# ------------------------------------------------------------
+valid_rows <- !is.na(clips$player_url) &
+  nzchar(clips$player_url)
 
-urls <- unique(
-  clips$player_url[
-    !is.na(clips$player_url) &
-      nzchar(trimws(clips$player_url))
-  ]
-)
+clips <- clips[valid_rows, , drop = FALSE]
 
+if (nrow(clips) == 0) {
+  stop("No video URLs were found in the CSV.")
+}
 
-message("Unique video URLs found: ", length(urls))
-
-
-# ------------------------------------------------------------
-# EXTRACT VIDEO IDS
-# ------------------------------------------------------------
-
-video_ids <- vapply(
-  urls,
+clips$video_id <- vapply(
+  clips$player_url,
   get_video_id,
   character(1)
 )
 
+clips <- clips[
+  !is.na(clips$video_id) & nzchar(clips$video_id),
+  ,
+  drop = FALSE
+]
 
-valid <- !is.na(video_ids)
-
-urls <- urls[valid]
-
-video_ids <- video_ids[valid]
-
-
-if (length(urls) == 0) {
-  stop("No valid Brightcove video URLs found")
+if (nrow(clips) == 0) {
+  stop("No valid Brightcove video IDs were found.")
 }
 
+# One MP4 per unique Brightcove ID.
+video_index <- unique(
+  clips[, c("video_id", "player_url"), drop = FALSE]
+)
+
+video_index <- video_index[
+  order(video_index$video_id),
+  ,
+  drop = FALSE
+]
+
+message("CSV rows with video URLs: ", nrow(clips))
+message("Unique video IDs in archive database: ", nrow(video_index))
+
 
 # ------------------------------------------------------------
-# PROCESS ALL VIDEOS
+# PROCESS MISSING VIDEOS
 # ------------------------------------------------------------
 
-success <- 0
+new_files <- character()
+failed <- character()
 
-failed <- 0
+downloaded_count <- 0L
+existing_count <- 0L
 
+for (i in seq_len(nrow(video_index))) {
 
-for (i in seq_along(urls)) {
+  video_id <- video_index$video_id[i]
+  url <- video_index$player_url[i]
 
-  message("")
+  result <- tryCatch(
+    process_video(url, video_id),
+    error = function(e) {
 
-  message(
-    "VIDEO ",
-    i,
-    " OF ",
-    length(urls)
+      message(
+        "ERROR for ",
+        video_id,
+        ": ",
+        conditionMessage(e)
+      )
+
+      failed <<- c(
+        failed,
+        paste0(video_id, ": ", conditionMessage(e))
+      )
+
+      NULL
+    }
   )
 
+  if (is.null(result)) {
+    next
+  }
 
-  tryCatch({
+  if (identical(result$status, "downloaded")) {
 
-    process_video(
-      url = urls[i],
-      video_id = video_ids[i]
+    downloaded_count <- downloaded_count + 1L
+    new_files <- c(new_files, result$file)
+
+  } else if (identical(result$status, "existing")) {
+
+    existing_count <- existing_count + 1L
+  }
+}
+
+writeLines(
+  new_files,
+  NEW_VIDEO_LOG
+)
+
+
+# ------------------------------------------------------------
+# OPTIONAL DATE-SPECIFIC EXPECTED COUNT CHECK
+# ------------------------------------------------------------
+
+if (nzchar(EXPECTED_VIDEO_COUNT)) {
+
+  expected_n <- suppressWarnings(
+    as.integer(EXPECTED_VIDEO_COUNT)
+  )
+
+  if (is.na(expected_n) || expected_n < 0) {
+    stop("EXPECTED_VIDEO_COUNT must be a non-negative whole number.")
+  }
+
+  if (!nzchar(CHECK_DATE)) {
+    stop(
+      "VIDEO_CHECK_DATE must be supplied when ",
+      "EXPECTED_VIDEO_COUNT is set."
     )
+  }
 
-    success <- success + 1
+  date_rows <- clips[
+    !is.na(clips$game_date) &
+      clips$game_date == CHECK_DATE,
+    ,
+    drop = FALSE
+  ]
 
-  }, error = function(e) {
+  date_ids <- unique(date_rows$video_id)
 
-    failed <<- failed + 1
+  message("----------------------------------------------")
+  message("Date-specific clip check: ", CHECK_DATE)
+  message("Expected unique videos: ", expected_n)
+  message("Unique video URLs in CSV: ", length(date_ids))
 
-    message(
-      "FAILED: ",
-      video_ids[i],
-      " - ",
-      conditionMessage(e)
+  if (length(date_ids) != expected_n) {
+    stop(
+      "Expected ",
+      expected_n,
+      " unique video URLs for ",
+      CHECK_DATE,
+      " but found ",
+      length(date_ids),
+      " in ",
+      CSV_FILE,
+      "."
     )
+  }
 
-  })
+  expected_files <- file.path(
+    OUTPUT_FOLDER,
+    paste0(date_ids, ".mp4")
+  )
 
+  missing_expected <- expected_files[
+    !file.exists(expected_files) |
+      is.na(file.info(expected_files)$size) |
+      file.info(expected_files)$size <= 0
+  ]
+
+  if (length(missing_expected) > 0) {
+    stop(
+      "The following expected date-specific videos are missing:\n",
+      paste(missing_expected, collapse = "\n")
+    )
+  }
+
+  message(
+    "Date check passed: all ",
+    expected_n,
+    " videos for ",
+    CHECK_DATE,
+    " are present."
+  )
 }
 
 
 # ------------------------------------------------------------
-# SUMMARY
+# FINAL REPORT
 # ------------------------------------------------------------
 
-message("")
+message("==============================================")
+message("VIDEO PROCESSING SUMMARY")
+message("==============================================")
+message("Unique video IDs in CSV: ", nrow(video_index))
+message("Already in archive: ", existing_count)
+message("Newly downloaded: ", downloaded_count)
+message("Failed: ", length(failed))
+message("New video log: ", NEW_VIDEO_LOG)
 
-message("========================================")
+if (length(failed) > 0) {
 
-message("VIDEO PROCESSING COMPLETE")
+  message("")
+  message("Failed videos:")
 
-message("Successful or already present: ", success)
+  for (item in failed) {
+    message(" - ", item)
+  }
 
-message("Failed: ", failed)
-
-message("========================================")
-
-
-if (failed > 0) {
-  stop("One or more videos failed. See log above.")
+  stop(
+    length(failed),
+    " video(s) failed. See workflow logs for details."
+  )
 }
+
+message("Video processing completed successfully.")
