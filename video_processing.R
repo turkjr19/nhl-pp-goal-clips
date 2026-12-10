@@ -116,10 +116,20 @@ get_video_id <- function(url) {
 
 run_command <- function(command, args, description) {
 
+  # system2() invokes a shell on Unix-like systems. Quote every
+  # argument so characters in URLs and yt-dlp's output template
+  # (notably the parentheses in %(ext)s) are passed literally.
+  safe_args <- vapply(
+    as.character(args),
+    shQuote,
+    character(1),
+    type = "sh"
+  )
+
   output <- tryCatch(
     system2(
       command,
-      args = args,
+      args = safe_args,
       stdout = TRUE,
       stderr = TRUE
     ),
