@@ -1,0 +1,10 @@
+.DS_Store
+.Rhistory
+.Rproj.user/
+*.Rproj
+important_prompts
+logs/
+python_scripts/
+temp_videos/
+videos/
+*.mp4
