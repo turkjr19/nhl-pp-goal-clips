@@ -1,0 +1,1663 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Power Play Library</title>
+
+<style>
+:root {
+    --future-blue: #003C71;
+    --simcoe-blue: #0077CA;
+    --tangerine: #E75D2A;
+    --spirit-navy: #00283C;
+    --dark-grey: #5B6770;
+    --cool-grey: #A7A8AA;
+    --background: #F3F6F9;
+    --surface: #FFFFFF;
+    --text: #172B3A;
+    --muted: #687987;
+    --border: #DCE4EA;
+    --shadow: 0 5px 20px rgba(0,40,60,0.07);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--background);
+    color: var(--text);
+    font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+button {
+    font: inherit;
+    cursor: pointer;
+}
+
+.page {
+    width: 100%;
+    max-width: 1550px;
+    margin: 0 auto;
+    padding: 28px 32px 45px;
+}
+
+/* =========================================
+   WHITE HEADER
+========================================= */
+
+.header {
+    position: relative;
+    background: white;
+    color: var(--future-blue);
+    padding: 22px 30px;
+    margin-bottom: 25px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+}
+
+.header-top {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+}
+
+.ontario-tech-logo {
+    display: block;
+    width: 230px;
+    max-height: 90px;
+    object-fit: contain;
+    object-position: left center;
+}
+
+.header-divider {
+    width: 1px;
+    height: 65px;
+    background: var(--border);
+}
+
+.brand-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.brand h1 {
+    margin: 0;
+    font-size: 25px;
+    font-weight: 750;
+    letter-spacing: -0.5px;
+    line-height: 1.2;
+    color: var(--future-blue);
+}
+
+.brand p {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.header-accent {
+    height: 5px;
+    width: 65px;
+    background: var(--tangerine);
+    border-radius: 5px;
+    margin-top: 12px;
+}
+
+/* =========================================
+   STATUS MESSAGE
+========================================= */
+
+.status {
+    padding: 13px 17px;
+    margin-bottom: 16px;
+    border-left: 4px solid var(--simcoe-blue);
+    border-radius: 7px;
+    background: #EAF3FA;
+    color: var(--future-blue);
+    font-size: 13px;
+}
+
+.status.error {
+    border-left-color: #B52E2E;
+    background: #FFF0EF;
+    color: #9E2929;
+}
+
+/* =========================================
+   MAIN CONTENT
+========================================= */
+
+.content-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
+
+.content-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 21px 25px;
+    border-bottom: 1px solid var(--border);
+    border-top: 4px solid var(--simcoe-blue);
+}
+
+.content-title-group {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.nhl-header-logo {
+    width: 47px;
+    height: 47px;
+    object-fit: contain;
+    background: white;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    flex-shrink: 0;
+}
+
+.content-header h2 {
+    margin: 0;
+    color: var(--future-blue);
+    font-size: 20px;
+    font-weight: 750;
+    letter-spacing: -0.2px;
+}
+
+.content-subtitle {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+/* =========================================
+   TABLE
+========================================= */
+
+.table-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 650px;
+}
+
+thead {
+    background: #F1F5F8;
+}
+
+th {
+    padding: 15px 20px;
+    text-align: left;
+    color: var(--future-blue);
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    border-bottom: 1px solid var(--border);
+}
+
+td {
+    padding: 14px 20px;
+    border-bottom: 1px solid #E9EEF2;
+    vertical-align: middle;
+}
+
+tbody tr {
+    transition: background 0.15s ease;
+}
+
+tbody tr:hover {
+    background: #F5F9FC;
+}
+
+tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.date-cell {
+    white-space: nowrap;
+    color: var(--dark-grey);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
+/* =========================================
+   TEAM BUTTONS
+========================================= */
+
+.team-cell {
+    white-space: nowrap;
+}
+
+.team-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    min-width: 115px;
+    height: 46px;
+    padding: 5px 11px;
+    background: #F3F7FA;
+    border: 1px solid #D6E1E9;
+    border-radius: 10px;
+    color: var(--future-blue);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.team-button:hover {
+    background: #EAF3FA;
+    border-color: var(--simcoe-blue);
+}
+
+.team-logo {
+    display: block;
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+}
+
+.team-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    background: var(--future-blue);
+    color: white;
+    font-size: 10px;
+    font-weight: 800;
+    border-radius: 7px;
+}
+
+/* =========================================
+   WATCH BUTTON
+========================================= */
+
+.watch-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-width: 108px;
+    height: 40px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 10px;
+    background: var(--tangerine);
+    color: white;
+    font-size: 12px;
+    font-weight: 850;
+    letter-spacing: 0.9px;
+    transition: background 0.15s ease, transform 0.15s ease;
+    box-shadow: 0 2px 5px rgba(231,93,42,0.18);
+}
+
+.watch-button:hover:not(:disabled) {
+    background: #CF481A;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 9px rgba(231,93,42,0.25);
+}
+
+.watch-button:active:not(:disabled) {
+    transform: translateY(0);
+}
+
+.watch-button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.watch-button svg {
+    width: 15px;
+    height: 15px;
+    fill: currentColor;
+}
+
+/* =========================================
+   EMPTY STATE
+========================================= */
+
+.empty-state {
+    padding: 65px 20px;
+    text-align: center;
+    color: var(--muted);
+}
+
+.empty-state h3 {
+    margin: 0 0 8px;
+    color: var(--future-blue);
+    font-size: 19px;
+}
+
+.empty-state p {
+    margin: 0;
+    font-size: 13px;
+}
+
+/* =========================================
+   TABLE FOOTER / PAGINATION
+========================================= */
+
+.table-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 22px;
+    border-top: 1px solid var(--border);
+    gap: 15px;
+}
+
+.result-count {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.pagination {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.page-button {
+    min-width: 38px;
+    height: 36px;
+    border: 1px solid var(--border);
+    background: white;
+    border-radius: 9px;
+    color: var(--future-blue);
+    font-size: 17px;
+    font-weight: 700;
+    transition: all 0.15s ease;
+}
+
+.page-button:hover:not(:disabled) {
+    background: var(--future-blue);
+    border-color: var(--future-blue);
+    color: white;
+}
+
+.page-button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.page-number {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 650;
+    padding: 0 8px;
+}
+
+/* =========================================
+   VIDEO MODAL
+========================================= */
+
+.modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(0,20,35,0.90);
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.modal.open {
+    display: flex;
+}
+
+.modal-content {
+    width: 100%;
+    max-width: 1050px;
+    background: var(--spirit-navy);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 70px rgba(0,0,0,0.45);
+}
+
+.modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    color: white;
+    border-bottom: 3px solid var(--tangerine);
+}
+
+.modal-title {
+    font-size: 14px;
+    font-weight: 750;
+}
+
+.close-modal {
+    border: none;
+    background: transparent;
+    color: white;
+    font-size: 29px;
+    line-height: 1;
+    padding: 0 5px;
+    border-radius: 6px;
+}
+
+.close-modal:hover {
+    color: var(--tangerine);
+}
+
+.video-container {
+    background: #000;
+    width: 100%;
+}
+
+.video-container video {
+    display: block;
+    width: 100%;
+    max-height: 75vh;
+    background: #000;
+}
+
+.video-error {
+    display: none;
+    color: white;
+    padding: 30px;
+    text-align: center;
+}
+
+/* =========================================
+   FOOTER
+========================================= */
+
+.footer {
+    text-align: center;
+    padding: 25px 10px 5px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+/* =========================================
+   RESPONSIVE
+========================================= */
+
+/* Tablets and small laptops */
+@media (max-width: 960px) {
+
+    .page {
+        padding: 20px 18px 32px;
+    }
+
+    .header {
+        padding: 20px 22px;
+    }
+
+    .ontario-tech-logo {
+        width: 180px;
+    }
+
+    th, td {
+        padding-left: 14px;
+        padding-right: 14px;
+    }
+}
+
+/* Phones: each table row becomes a card */
+@media (max-width: 720px) {
+
+    .page {
+        padding: 12px;
+    }
+
+    .header {
+        padding: 18px 15px;
+        margin-bottom: 16px;
+    }
+
+    .header-top {
+        gap: 13px;
+    }
+
+    .ontario-tech-logo {
+        width: 130px;
+        max-width: 35%;
+        max-height: 65px;
+    }
+
+    .header-divider {
+        height: 52px;
+        flex-shrink: 0;
+    }
+
+    .brand-copy {
+        min-width: 0;
+    }
+
+    .brand h1 {
+        font-size: 19px;
+    }
+
+    .brand p {
+        font-size: 12px;
+    }
+
+    .content-header {
+        padding: 16px;
+    }
+
+    .nhl-header-logo {
+        width: 40px;
+        height: 40px;
+    }
+
+    .content-header h2 {
+        font-size: 18px;
+    }
+
+    table,
+    tbody {
+        display: block;
+        min-width: 0;
+    }
+
+    /* Column titles are replaced by the labels inside each card */
+    thead {
+        display: none;
+    }
+
+    tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 10px;
+        padding: 14px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    tbody tr:last-child {
+        border-bottom: none;
+    }
+
+    td {
+        display: block;
+        padding: 0;
+        border: none;
+    }
+
+    td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 5px;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.8px;
+        text-transform: uppercase;
+        white-space: normal;
+    }
+
+    .date-cell,
+    .video-cell {
+        grid-column: 1 / -1;
+    }
+
+    .team-button {
+        display: flex;
+        min-width: 0;
+    }
+
+    .watch-button {
+        width: 100%;
+        height: 44px;
+    }
+
+    .table-footer {
+        flex-wrap: wrap;
+        justify-content: center;
+        padding: 13px;
+    }
+
+    .pagination {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .page-button {
+        min-width: 56px;
+        height: 44px;
+    }
+
+    .modal {
+        padding: 8px;
+    }
+
+    .modal-header {
+        gap: 12px;
+        padding: 10px 12px;
+    }
+
+    .close-modal {
+        min-width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+    }
+}
+
+/* Very narrow phones */
+@media (max-width: 360px) {
+
+    .header-divider {
+        display: none;
+    }
+
+    .header-top {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .ontario-tech-logo {
+        width: 160px;
+        max-width: 100%;
+    }
+}
+
+/* Phones held sideways: keep the whole video on screen */
+@media (orientation: landscape) and (max-height: 500px) {
+
+    .modal {
+        padding: 8px;
+    }
+
+    .modal-header {
+        padding: 4px 12px;
+    }
+
+    .video-container video {
+        max-height: calc(100vh - 70px);
+        max-height: calc(100dvh - 70px);
+    }
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="page">
+
+    <!-- HEADER -->
+
+    <header class="header">
+
+        <div class="header-top">
+
+            <img
+                class="ontario-tech-logo"
+                src="images/ridgebacks-logo.png"
+                alt="Ontario Tech Ridgebacks"
+            >
+
+            <div class="header-divider"></div>
+
+            <div class="brand-copy">
+
+                <div class="brand">
+                    <h1>Power Play Library</h1>
+                    <p>Browse and review NHL power play goals</p>
+                </div>
+
+                <div class="header-accent"></div>
+
+            </div>
+
+        </div>
+
+    </header>
+
+
+    <!-- STATUS -->
+
+    <div id="statusMessage" class="status">
+        Loading Power Play Library...
+    </div>
+
+
+    <!-- MAIN LIBRARY -->
+
+    <main class="content-card">
+
+        <div class="content-header">
+
+            <div class="content-title-group">
+
+                <img
+                    class="nhl-header-logo"
+                    src="images/NHL-logo.jpg"
+                    alt="NHL logo"
+                >
+
+                <div>
+
+                    <h2>Video Library</h2>
+
+                    <div class="content-subtitle">
+                        NHL power play goal clips
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <div class="table-wrap">
+
+            <table>
+
+                <thead>
+
+                    <tr>
+                        <th>Game Date</th>
+                        <th>Power Play Team</th>
+                        <th>Penalty Kill Team</th>
+                        <th>Video</th>
+                    </tr>
+
+                </thead>
+
+                <tbody id="clipsTableBody"></tbody>
+
+            </table>
+
+
+            <div id="emptyState" class="empty-state" style="display:none;">
+
+                <h3>No clips available</h3>
+
+                <p>
+                    There are currently no uploaded videos in the library.
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <div class="table-footer">
+
+            <div class="result-count" id="resultCount">
+                Loading clips...
+            </div>
+
+            <div class="pagination">
+
+                <button class="page-button" id="prevPage" aria-label="Previous page">
+                    ‹
+                </button>
+
+                <span class="page-number" id="pageNumber">
+                    Page 1
+                </span>
+
+                <button class="page-button" id="nextPage" aria-label="Next page">
+                    ›
+                </button>
+
+            </div>
+
+        </div>
+
+    </main>
+
+
+    <div class="footer">
+        Power Play Library
+    </div>
+
+</div>
+
+
+<!-- VIDEO MODAL -->
+
+<div class="modal" id="videoModal">
+
+    <div class="modal-content">
+
+        <div class="modal-header">
+
+            <div class="modal-title" id="modalTitle">
+                Power Play Clip
+            </div>
+
+            <button class="close-modal" id="closeModal" aria-label="Close video">
+                &times;
+            </button>
+
+        </div>
+
+
+        <div class="video-container">
+
+            <video
+                id="videoPlayer"
+                controls
+                playsinline
+                preload="metadata"
+            >
+                Your browser does not support video playback.
+            </video>
+
+            <div class="video-error" id="videoError">
+                This video could not be loaded.
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<script>
+
+// ============================================================
+// SETTINGS
+// ============================================================
+
+const CSV_FILE = "pp_goal_clips.csv";
+
+const R2_PUBLIC_BASE_URL =
+    "https://pub-713a75863afd4aac93021f7aef834fba.r2.dev";
+
+const ROWS_PER_PAGE = 25;
+
+
+// ============================================================
+// APPLICATION STATE
+// ============================================================
+
+let allClips = [];
+let currentPage = 1;
+
+
+// ============================================================
+// CSV LOADER
+// ============================================================
+
+async function loadClips() {
+
+    const status = document.getElementById("statusMessage");
+
+    try {
+
+        const response = await fetch(
+            CSV_FILE + "?t=" + Date.now()
+        );
+
+        if (!response.ok) {
+            throw new Error("Could not load " + CSV_FILE);
+        }
+
+        const csvText = await response.text();
+
+        const csvRows = parseCSV(csvText);
+
+        // Only display videos confirmed as present in R2.
+        allClips = csvRows.filter(row => {
+
+            const inR2 = String(row.in_r2 || "")
+                .trim()
+                .toUpperCase();
+
+            return inR2 === "TRUE" &&
+                Boolean(getClipUrl(row));
+
+        });
+
+        // Newest games first.
+        allClips.sort((a, b) =>
+            String(b.game_date || "").localeCompare(
+                String(a.game_date || "")
+            )
+        );
+
+        status.style.display = "none";
+
+        renderTable();
+
+    } catch (error) {
+
+        console.error(error);
+
+        status.classList.add("error");
+
+        status.textContent =
+            "Unable to load the video library. Check that pp_goal_clips.csv is in the same folder as index.html.";
+
+    }
+
+}
+
+
+// ============================================================
+// CSV PARSER
+// ============================================================
+
+function parseCSV(text) {
+
+    const rows = [];
+
+    let row = [];
+    let field = "";
+    let insideQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+
+        const char = text[i];
+        const next = text[i + 1];
+
+        if (char === '"' && insideQuotes && next === '"') {
+
+            field += '"';
+            i++;
+
+        }
+
+        else if (char === '"') {
+
+            insideQuotes = !insideQuotes;
+
+        }
+
+        else if (char === "," && !insideQuotes) {
+
+            row.push(field);
+            field = "";
+
+        }
+
+        else if ((char === "\n" || char === "\r") && !insideQuotes) {
+
+            if (char === "\r" && next === "\n") {
+                i++;
+            }
+
+            row.push(field);
+
+            if (row.some(value => value.trim() !== "")) {
+                rows.push(row);
+            }
+
+            row = [];
+            field = "";
+
+        }
+
+        else {
+
+            field += char;
+
+        }
+
+    }
+
+    if (field.length > 0 || row.length > 0) {
+
+        row.push(field);
+        rows.push(row);
+
+    }
+
+    if (rows.length < 2) {
+        return [];
+    }
+
+    const headers = rows[0].map(header =>
+        header.trim().replace(/^\uFEFF/, "")
+    );
+
+    return rows.slice(1).map(values => {
+
+        const object = {};
+
+        headers.forEach((header, index) => {
+            object[header] = (values[index] || "").trim();
+        });
+
+        return object;
+
+    });
+
+}
+
+
+// ============================================================
+// TEAM ABBREVIATIONS
+// ============================================================
+
+const TEAM_ABBREVIATIONS = {
+
+    "ANAHEIM DUCKS": "ANA",
+    "DUCKS": "ANA",
+    "ANA": "ANA",
+
+    "BOSTON BRUINS": "BOS",
+    "BRUINS": "BOS",
+    "BOS": "BOS",
+
+    "BUFFALO SABRES": "BUF",
+    "SABRES": "BUF",
+    "BUF": "BUF",
+
+    "CALGARY FLAMES": "CGY",
+    "FLAMES": "CGY",
+    "CGY": "CGY",
+
+    "CAROLINA HURRICANES": "CAR",
+    "HURRICANES": "CAR",
+    "CAR": "CAR",
+
+    "CHICAGO BLACKHAWKS": "CHI",
+    "BLACKHAWKS": "CHI",
+    "CHI": "CHI",
+
+    "COLORADO AVALANCHE": "COL",
+    "AVALANCHE": "COL",
+    "COL": "COL",
+
+    "COLUMBUS BLUE JACKETS": "CBJ",
+    "BLUE JACKETS": "CBJ",
+    "CBJ": "CBJ",
+
+    "DALLAS STARS": "DAL",
+    "STARS": "DAL",
+    "DAL": "DAL",
+
+    "DETROIT RED WINGS": "DET",
+    "RED WINGS": "DET",
+    "DET": "DET",
+
+    "EDMONTON OILERS": "EDM",
+    "OILERS": "EDM",
+    "EDM": "EDM",
+
+    "FLORIDA PANTHERS": "FLA",
+    "PANTHERS": "FLA",
+    "FLA": "FLA",
+
+    "LOS ANGELES KINGS": "LAK",
+    "KINGS": "LAK",
+    "LAK": "LAK",
+
+    "MINNESOTA WILD": "MIN",
+    "WILD": "MIN",
+    "MIN": "MIN",
+
+    "MONTREAL CANADIENS": "MTL",
+    "MONTRÉAL CANADIENS": "MTL",
+    "CANADIENS": "MTL",
+    "MTL": "MTL",
+
+    "NASHVILLE PREDATORS": "NSH",
+    "PREDATORS": "NSH",
+    "NSH": "NSH",
+
+    "NEW JERSEY DEVILS": "NJD",
+    "DEVILS": "NJD",
+    "NJD": "NJD",
+
+    "NEW YORK ISLANDERS": "NYI",
+    "ISLANDERS": "NYI",
+    "NYI": "NYI",
+
+    "NEW YORK RANGERS": "NYR",
+    "RANGERS": "NYR",
+    "NYR": "NYR",
+
+    "OTTAWA SENATORS": "OTT",
+    "SENATORS": "OTT",
+    "OTT": "OTT",
+
+    "PHILADELPHIA FLYERS": "PHI",
+    "FLYERS": "PHI",
+    "PHI": "PHI",
+
+    "PITTSBURGH PENGUINS": "PIT",
+    "PENGUINS": "PIT",
+    "PIT": "PIT",
+
+    "SAN JOSE SHARKS": "SJS",
+    "SHARKS": "SJS",
+    "SJS": "SJS",
+
+    "SEATTLE KRAKEN": "SEA",
+    "KRAKEN": "SEA",
+    "SEA": "SEA",
+
+    "ST. LOUIS BLUES": "STL",
+    "ST LOUIS BLUES": "STL",
+    "BLUES": "STL",
+    "STL": "STL",
+
+    "TAMPA BAY LIGHTNING": "TBL",
+    "LIGHTNING": "TBL",
+    "TBL": "TBL",
+    "TB": "TBL",
+
+    "TORONTO MAPLE LEAFS": "TOR",
+    "MAPLE LEAFS": "TOR",
+    "TOR": "TOR",
+
+    "UTAH MAMMOTH": "UTA",
+    "UTAH HOCKEY CLUB": "UTA",
+    "MAMMOTH": "UTA",
+    "UTA": "UTA",
+
+    "VANCOUVER CANUCKS": "VAN",
+    "CANUCKS": "VAN",
+    "VAN": "VAN",
+
+    "VEGAS GOLDEN KNIGHTS": "VGK",
+    "GOLDEN KNIGHTS": "VGK",
+    "VGK": "VGK",
+
+    "WASHINGTON CAPITALS": "WSH",
+    "CAPITALS": "WSH",
+    "WSH": "WSH",
+
+    "WINNIPEG JETS": "WPG",
+    "JETS": "WPG",
+    "WPG": "WPG",
+
+    // Historical teams
+
+    "ARIZONA COYOTES": "ARI",
+    "PHOENIX COYOTES": "ARI",
+    "ARI": "ARI",
+    "PHX": "ARI",
+
+    "ATLANTA THRASHERS": "ATL",
+    "ATL": "ATL"
+
+};
+
+
+function getTeamAbbreviation(team) {
+
+    const key = String(team || "").trim().toUpperCase();
+
+    return TEAM_ABBREVIATIONS[key] || key;
+
+}
+
+
+// ============================================================
+// TEAM LOGOS
+// ============================================================
+
+function getTeamLogoHTML(team) {
+
+    const raw = String(team || "").trim();
+
+    if (!raw) return "—";
+
+    const abbreviation = getTeamAbbreviation(raw);
+
+    const logoUrl =
+        `https://assets.nhle.com/logos/nhl/svg/${encodeURIComponent(abbreviation)}_light.svg`;
+
+    return `
+        <span class="team-button" title="${escapeHTML(raw)}">
+
+            <img
+                class="team-logo"
+                src="${logoUrl}"
+                alt=""
+                loading="lazy"
+                onerror="
+                    this.style.display='none';
+                    this.nextElementSibling.style.display='inline-flex';
+                "
+            >
+
+            <span class="team-fallback" style="display:none;">
+                ${escapeHTML(abbreviation)}
+            </span>
+
+            <span>${escapeHTML(abbreviation)}</span>
+
+        </span>
+    `;
+
+}
+
+
+// ============================================================
+// MATCHUP HELPERS
+// ============================================================
+
+function getTeamsFromMatchup(matchup) {
+
+    if (!matchup) return [];
+
+    const cleaned = matchup
+        .replace(/\s+@\s+/g, "|")
+        .replace(/\s+vs\.?\s+/i, "|")
+        .replace(/\s+-\s+/g, "|");
+
+    return cleaned
+        .split("|")
+        .map(team => team.trim())
+        .filter(Boolean);
+
+}
+
+
+function getOpponentTeam(matchup, scoringTeam) {
+
+    const teams = getTeamsFromMatchup(matchup);
+
+    if (teams.length < 2) return "";
+
+    const scoring = getTeamAbbreviation(scoringTeam);
+
+    const matchingTeam = teams.find(team =>
+        getTeamAbbreviation(team) === scoring
+    );
+
+    if (matchingTeam) {
+
+        return teams.find(team => team !== matchingTeam) || "";
+
+    }
+
+    return getTeamAbbreviation(teams[0]) === scoring
+        ? teams[1]
+        : teams[0];
+
+}
+
+
+function getPPTeam(row) {
+
+    return row.team || "";
+
+}
+
+
+function getPKTeam(row) {
+
+    return getOpponentTeam(row.matchup, row.team);
+
+}
+
+
+// ============================================================
+// VIDEO URL
+// ============================================================
+
+function getVideoId(row) {
+
+    const possibleUrls = [
+        row.player_url,
+        row.clip_url
+    ];
+
+    for (const url of possibleUrls) {
+
+        if (!url) continue;
+
+        try {
+
+            const parsed = new URL(url);
+
+            const id = parsed.searchParams.get("videoId");
+
+            if (id) return id;
+
+        } catch (error) {
+
+            const match = url.match(/videoId=([0-9]+)/);
+
+            if (match) return match[1];
+
+        }
+
+    }
+
+    return "";
+
+}
+
+
+function getClipUrl(row) {
+
+    if (
+        row.processed_video_url &&
+        row.processed_video_url.trim()
+    ) {
+
+        return row.processed_video_url.trim();
+
+    }
+
+    if (
+        row.processed_clip_url &&
+        row.processed_clip_url.trim()
+    ) {
+
+        return row.processed_clip_url.trim();
+
+    }
+
+    const id = getVideoId(row);
+
+    if (id) {
+
+        return R2_PUBLIC_BASE_URL + "/" +
+            encodeURIComponent(id) + ".mp4";
+
+    }
+
+    return "";
+
+}
+
+
+// ============================================================
+// DATE FORMATTING
+// ============================================================
+
+function formatDate(dateString) {
+
+    if (!dateString) return "";
+
+    const parts = dateString.split("-");
+
+    if (parts.length !== 3) return dateString;
+
+    return `${parts[1]}/${parts[2]}/${parts[0]}`;
+
+}
+
+
+// ============================================================
+// TABLE DISPLAY
+// ============================================================
+
+function renderTable() {
+
+    const tbody = document.getElementById("clipsTableBody");
+    const emptyState = document.getElementById("emptyState");
+
+    tbody.innerHTML = "";
+
+    const totalResults = allClips.length;
+
+    const totalPages = Math.max(
+        1,
+        Math.ceil(totalResults / ROWS_PER_PAGE)
+    );
+
+    if (currentPage > totalPages) {
+        currentPage = totalPages;
+    }
+
+    const start = (currentPage - 1) * ROWS_PER_PAGE;
+
+    const pageClips = allClips.slice(
+        start,
+        start + ROWS_PER_PAGE
+    );
+
+    emptyState.style.display =
+        pageClips.length === 0 ? "block" : "none";
+
+
+    pageClips.forEach(row => {
+
+        const tr = document.createElement("tr");
+
+        const pp = getPPTeam(row);
+        const pk = getPKTeam(row);
+
+        const videoUrl = getClipUrl(row);
+
+        tr.innerHTML = `
+
+            <td class="date-cell" data-label="Game Date">
+                ${escapeHTML(formatDate(row.game_date))}
+            </td>
+
+            <td class="team-cell" data-label="Power Play">
+                ${getTeamLogoHTML(pp)}
+            </td>
+
+            <td class="team-cell" data-label="Penalty Kill">
+                ${getTeamLogoHTML(pk)}
+            </td>
+
+            <td class="video-cell">
+                <button
+                    class="watch-button"
+                    aria-label="Watch clip"
+                    title="Watch clip"
+                    ${videoUrl ? "" : "disabled"}
+                >
+
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M8 5v14l11-7z"/>
+                    </svg>
+
+                    WATCH
+
+                </button>
+            </td>
+
+        `;
+
+        const watchButton = tr.querySelector(".watch-button");
+
+        if (videoUrl) {
+
+            watchButton.addEventListener("click", () => {
+                openVideo(videoUrl, row);
+            });
+
+        } else {
+
+            watchButton.title = "No video URL available";
+
+        }
+
+        tbody.appendChild(tr);
+
+    });
+
+
+    document.getElementById("resultCount").textContent =
+        `${totalResults.toLocaleString()} clips`;
+
+    document.getElementById("pageNumber").textContent =
+        `Page ${currentPage} of ${totalPages}`;
+
+    document.getElementById("prevPage").disabled =
+        currentPage <= 1;
+
+    document.getElementById("nextPage").disabled =
+        currentPage >= totalPages;
+
+}
+
+
+// ============================================================
+// HTML ESCAPING
+// ============================================================
+
+function escapeHTML(value) {
+
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+
+    })[char]);
+
+}
+
+
+// ============================================================
+// VIDEO PLAYER
+// ============================================================
+
+function openVideo(url, row) {
+
+    const modal = document.getElementById("videoModal");
+    const player = document.getElementById("videoPlayer");
+    const error = document.getElementById("videoError");
+
+    const pp = getPPTeam(row);
+    const pk = getPKTeam(row);
+
+    document.getElementById("modalTitle").textContent =
+        `${pp} vs ${pk} | ${formatDate(row.game_date)}`;
+
+    error.style.display = "none";
+    player.style.display = "block";
+
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+
+    player.src = url;
+
+    modal.classList.add("open");
+
+    player.load();
+
+    player.play().catch(() => {
+        // Browser may require the user to press play.
+    });
+
+}
+
+
+function closeVideo() {
+
+    const modal = document.getElementById("videoModal");
+    const player = document.getElementById("videoPlayer");
+
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+
+    modal.classList.remove("open");
+
+}
+
+
+// ============================================================
+// EVENT LISTENERS
+// ============================================================
+
+document.getElementById("prevPage")
+    .addEventListener("click", () => {
+
+        if (currentPage > 1) {
+
+            currentPage--;
+            renderTable();
+
+        }
+
+    });
+
+
+document.getElementById("nextPage")
+    .addEventListener("click", () => {
+
+        const totalPages = Math.ceil(
+            allClips.length / ROWS_PER_PAGE
+        );
+
+        if (currentPage < totalPages) {
+
+            currentPage++;
+            renderTable();
+
+        }
+
+    });
+
+
+document.getElementById("closeModal")
+    .addEventListener("click", closeVideo);
+
+
+document.getElementById("videoModal")
+    .addEventListener("click", event => {
+
+        if (event.target.id === "videoModal") {
+            closeVideo();
+        }
+
+    });
+
+
+document.addEventListener("keydown", event => {
+
+    if (event.key === "Escape") {
+        closeVideo();
+    }
+
+});
+
+
+document.getElementById("videoPlayer")
+    .addEventListener("error", () => {
+
+        const player = document.getElementById("videoPlayer");
+        const error = document.getElementById("videoError");
+
+        if (player.currentSrc) {
+
+            player.style.display = "none";
+            error.style.display = "block";
+
+        }
+
+    });
+
+
+// ============================================================
+// START
+// ============================================================
+
+loadClips();
+
+</script>
+
+</body>
+</html>
